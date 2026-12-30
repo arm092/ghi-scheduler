@@ -1,0 +1,66 @@
+namespace arm092.scheduler
+import cron "go:github.com/robfig/cron/v3"
+import sync "go:sync"
+import time "go:time"
+public class Scheduler {
+	private engine * cron.Cron
+	private failure func(string)
+	constructor(failure func(string), zone string = "UTC") {
+		if failure == nil {
+			throw new Exception("failure callback required")
+		}
+		location := time.LoadLocation(zone)
+		this.engine = cron.New(cron.WithLocation(location))
+		this.failure = failure
+	}
+	private func guarded(job func()) func() {
+		if job == nil {
+			throw new Exception("job required")
+		}
+		lock := &sync.Mutex{}
+
+		return func() {
+			if !lock.TryLock() {
+				return
+			}
+			defer lock.Unlock()
+			try {
+				job()
+			} catch err Exception {
+				this.failure(err.message)
+			}
+		}
+	}
+	public func schedule(spec string, job func()) int {
+		id := this.engine.AddFunc(spec, this.guarded(job))
+
+		return int(id)
+	}
+	public func every(interval time.Duration, job func()) int {
+		if interval < time.Second || interval % time.Second != 0 {
+			throw new Exception("use whole seconds")
+		}
+
+		return this.schedule("@every " + interval.String(), job)
+	}
+	public func remove(id int) {
+		this.engine.Remove(cron.EntryID(id))
+	}
+	public func start() {
+		this.engine.Start()
+	}
+	public func stop() {
+		ctx := this.engine.Stop()
+		<-ctx.Done()
+	}
+
+	public func distributed(spec string, lease Lease, job func()) int {
+		if job == nil {
+			throw new Exception("job required")
+		}
+
+		return this.schedule(spec, func() {
+			lease.run(job)
+		})
+	}
+}

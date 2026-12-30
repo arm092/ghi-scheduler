@@ -1,0 +1,40 @@
+namespace arm092.scheduler
+import context "go:context"
+import rand "go:crypto/rand"
+import redis "go:github.com/redis/go-redis/v9"
+import time "go:time"
+public class Lease {
+	private client * redis.Client
+	private key string
+	private ttl time.Duration
+	constructor(url string, key string, ttl time.Duration) {
+		if key == "" || ttl < time.Second {
+			throw new Exception("invalid lease")
+		}
+		this.client = redis.NewClient(redis.ParseURL(url))
+		this.key = "ghi:schedule:" + key
+		this.ttl = ttl
+	}
+	public func run(job func()) bool {
+		ctx := context.Background()
+		owner := rand.Text()
+		if !this.client.SetNX(ctx, this.key, owner, this.ttl).Result() {
+			return false
+		}
+		defer this.unlock(owner)
+		job()
+
+		return true
+	}
+	private func unlock(owner string) {
+		ok := this.client.Eval(context.Background(), "if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0", []string{
+			this.key,
+		}, owner).Int64()
+		if ok != 1 {
+			throw new Exception("scheduler lease expired")
+		}
+	}
+	public func close() {
+		this.client.Close()
+	}
+}

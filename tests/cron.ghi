@@ -1,0 +1,61 @@
+namespace tests
+import arm092.scheduler.Lease
+import arm092.scheduler.Scheduler
+import rand "go:crypto/rand"
+import os "go:os"
+import testing "go:testing"
+import time "go:time"
+func TestCron(t *testing.T) {
+	results := make(chan string, 4)
+	s := new Scheduler(func(reason string) {
+		results <- reason
+	})
+	id := s.schedule("0 0 * * *", func() {
+		results <- "unexpected"
+	})
+	s.remove(id)
+	s.every(time.Second, func() {
+		throw new Exception("expected")
+	})
+	s.start()
+	defer s.stop()
+	select {
+		case v := <-results:
+			if v != "expected" {
+				t.Fatal(v)
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("no tick")
+	}
+	try {
+		s.schedule("invalid", func() {
+			results <- "unexpected"
+		})
+	} catch err GoError {
+		return
+	}
+	t.Fatal("bad schedule")
+}
+func TestLease(t *testing.T) {
+	url := os.Getenv("GHI_REDIS")
+	if url == "" {
+		t.Skip("no Redis")
+	}
+	key := rand.Text()
+	a := new Lease(url, key, 5 * time.Second)
+	b := new Lease(url, key, 5 * time.Second)
+	defer a.close()
+	defer b.close()
+	calls := 0
+	task := func() {
+		calls++
+	}
+	a.run(func() {
+		if b.run(task) {
+			t.Fatal("overlap")
+		}
+	})
+	if !b.run(task) || calls != 1 {
+		t.Fatal("unlock")
+	}
+}
