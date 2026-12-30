@@ -5,7 +5,7 @@ Cron and interval scheduling for Ghi with time zones, overlap prevention and opt
 ## Install
 
 ```sh
-mojave add arm092/scheduler https://github.com/arm092/ghi-scheduler.git v0.1.0
+mojave add arm092/scheduler https://github.com/arm092/ghi-scheduler.git v0.1.1
 ```
 
 ## Usage
@@ -54,3 +54,5 @@ or guarantee exactly-once delivery. Use GHI_REDIS for integration tests.
 Use Ghi 1.0.0 and Mojave. Run `mojave install`, `ghi lint .` and
 `ghi test -v .` in the package directory. Integration tests with missing
 service settings are skipped.
+
+Requires Mojave 1.0.0 and a compiler embedding Mojave 1.0.0 for named libraries.
